@@ -1,0 +1,68 @@
+version: '3.5'
+
+services:
+  influxdb2:
+    image: influxdb:2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME_FILE: /run/secrets/influxdb2-admin-username
+      DOCKER_INFLUXDB_INIT_PASSWORD_FILE: /run/secrets/influxdb2-admin-password
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN_FILE: /run/secrets/influxdb2-admin-token
+      DOCKER_INFLUXDB_INIT_ORG: docs
+      DOCKER_INFLUXDB_INIT_BUCKET: home
+    secrets:
+      - influxdb2-admin-username
+      - influxdb2-admin-password
+      - influxdb2-admin-token
+    network_mode: host
+    volumes:
+      - ../data/influxdb2/lib:/var/lib/influxdb2
+      - ../data/influxdb2/config:/etc/influxdb2
+      - ../data:/data
+
+  grafana:
+    image: grafana/grafana-oss
+    environment:
+      - GF_PLUGINS_PREINSTALL:yesoreyeram-infinity-datasource
+    network_mode: host
+    user: '1000'
+    volumes:
+      - ../data/grafana:/var/lib/grafana
+      - ../data:/data
+
+  fbot:
+    build:
+      dockerfile: Dockerfile
+    volumes:
+      - ../data:/data
+      - ../src:/app
+      - ./entrypoint.sh:/entrypoint.sh
+    network_mode: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  opencode:
+    image: ghcr.io/anomalyco/opencode:1.1.48 #opencode.local:latest
+    environment:
+      - HTTPS_PROXY=http://host.docker.internal:8080
+      - no_proxy=host.docker.internal
+      - OPENCODE_CONFIG=/app/docker/opencode.json
+    ports:
+      - 2004:4096
+    volumes:
+      - ../:/app
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+secrets:
+  influxdb2-admin-username:
+    file: ./.env.influxdb2-admin-username
+  influxdb2-admin-password:
+    file: ./.env.influxdb2-admin-password
+  influxdb2-admin-token:
+    file: ./.env.influxdb2-admin-token
